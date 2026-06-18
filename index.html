@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Self Fund — File System</title>
+<style>
+  :root{
+    --navy:#0F2444;--teal:#0D7A8E;--teal-lt:#E8F5F3;--green:#1E8E4A;--green-lt:#E6F4EA;
+    --amber:#B8860B;--amber-lt:#FBF0D9;--purple:#6A3FB5;--purple-lt:#EDE7F6;--red:#C0392B;--red-lt:#FBE9E7;
+    --ink:#1f2733;--sub:#5b6573;--line:#e4e8ee;--line2:#eef1f5;--bg:#f6f8fa;--white:#fff;--hover:#f3f6f9;--sel:#e9f3f6;
+    --shadow:0 1px 3px rgba(16,36,68,.08),0 1px 2px rgba(16,36,68,.06);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;color:var(--ink);background:var(--bg);font-size:14px;line-height:1.45;-webkit-font-smoothing:antialiased}
+  button{font-family:inherit;cursor:pointer;border:none;background:none;color:inherit}
+  .app{display:grid;grid-template-rows:auto auto 1fr;height:100vh;overflow:hidden}
+  .topbar{display:flex;align-items:center;gap:16px;padding:0 18px;height:56px;background:var(--navy);color:#fff;flex-shrink:0}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:16px}
+  .brand .logo{width:30px;height:30px;border-radius:7px;background:linear-gradient(135deg,var(--teal),#11a0b8);display:grid;place-items:center;font-size:13px;font-weight:800}
+  .brand small{font-weight:500;color:#9fc3d0;font-size:11px;letter-spacing:2px;margin-left:2px}
+  .spacer{flex:1}
+  .role-switch{display:flex;gap:4px;background:rgba(255,255,255,.1);border-radius:10px;padding:4px}
+  .role-switch button{padding:7px 13px;border-radius:7px;font-size:12.5px;font-weight:600;color:#cfe0e8;display:flex;align-items:center;gap:6px;transition:.15s}
+  .role-switch button.active{background:#fff;color:var(--navy)}
+  .role-switch button .av{width:18px;height:18px;border-radius:50%;display:grid;place-items:center;font-size:9px;font-weight:800;color:#fff}
+  .crumbbar{display:flex;align-items:center;gap:8px;padding:11px 20px;background:var(--white);border-bottom:1px solid var(--line);flex-shrink:0;overflow-x:auto;white-space:nowrap}
+  #crumbs{display:flex;align-items:center;gap:6px}
+  .crumb{display:inline-flex;align-items:center;gap:7px;font-size:13.5px;color:var(--sub);font-weight:500;cursor:pointer;padding:4px 8px;border-radius:7px;transition:.12s}
+  .crumb:hover{background:var(--hover);color:var(--teal)}
+  .crumb.current{color:var(--navy);font-weight:700;cursor:default}
+  .crumb.current:hover{background:none}
+  .crumb-sep{color:#c7d0da}
+  .who-pill{margin-left:auto;display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--sub);background:var(--hover);border-radius:20px;padding:6px 13px;flex-shrink:0}
+  .who-pill .av{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:10px;font-weight:800;color:#fff}
+  .main{display:grid;grid-template-columns:300px 1fr;min-height:0}
+  .tree-pane{background:var(--white);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+  .tree-search{padding:12px 12px 8px;border-bottom:1px solid var(--line2)}
+  .ts-box{display:flex;align-items:center;gap:8px;background:var(--hover);border-radius:9px;padding:9px 12px;transition:.15s}
+  .ts-box:focus-within{background:#fff;box-shadow:0 0 0 2px var(--teal-lt),0 0 0 1px var(--teal)}
+  .ts-box input{flex:1;border:none;background:none;outline:none;font-size:13px}
+  .ts-box input::placeholder{color:#9aa6b2}
+  .ts-box .ic{color:#9aa6b2}
+  .tree-scroll{flex:1;overflow-y:auto;padding:8px 6px}
+  .tree-label{font-size:10.5px;font-weight:700;letter-spacing:1px;color:#9aa6b2;text-transform:uppercase;padding:10px 12px 6px}
+  .tnode{user-select:none}
+  .trow{display:flex;align-items:center;gap:7px;padding:7px 8px;border-radius:8px;cursor:pointer;transition:.1s;font-size:13.5px}
+  .trow:hover{background:var(--hover)}
+  .trow.active{background:var(--teal-lt)}
+  .trow.active .tname{color:var(--teal);font-weight:700}
+  .tchev{width:14px;display:grid;place-items:center;color:#9aa6b2;transition:transform .12s;flex-shrink:0}
+  .tnode.open>.trow>.tchev{transform:rotate(90deg)}
+  .tchev.leaf{visibility:hidden}
+  .tico{width:20px;display:grid;place-items:center;flex-shrink:0}
+  .tname{flex:1;min-width:0;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#3a4452}
+  .tsub{font-size:10.5px;color:#9aa6b2;font-weight:500}
+  .tnew{background:var(--red);color:#fff;font-size:10px;font-weight:800;border-radius:9px;padding:1px 6px;flex-shrink:0}
+  .tchildren{display:none;margin-left:14px;border-left:1.5px solid var(--line2);padding-left:4px}
+  .tnode.open>.tchildren{display:block}
+  .ico-client{color:var(--purple)}.ico-year{color:var(--sub)}.ico-project{color:var(--navy)}
+  .content{overflow-y:auto;padding:20px 24px;background:var(--bg)}
+  .folder-hero{display:flex;align-items:center;gap:14px;margin-bottom:6px}
+  .fh-ic{width:46px;height:46px;border-radius:11px;display:grid;place-items:center;color:#fff;flex-shrink:0}
+  .fh-text h2{font-size:18px;font-weight:700;color:var(--navy);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .fh-text .sub{font-size:12.5px;color:var(--sub)}
+  .layer-tag{font-size:10.5px;font-weight:700;letter-spacing:.4px;padding:3px 9px;border-radius:6px;text-transform:uppercase}
+  .lt-complete{background:var(--navy);color:#fff}.lt-shared{background:var(--teal);color:#fff}.lt-bid{background:var(--amber);color:#fff}.lt-presented{background:var(--purple);color:#fff}
+  .info-strip{background:var(--teal-lt);border:1px solid #c9e6e1;border-radius:10px;padding:11px 14px;font-size:12.5px;color:#0c3547;margin:14px 0;display:flex;align-items:center;gap:10px}
+  .info-strip.vendor{background:var(--green-lt);border-color:#bfe2cb;color:#14532d}
+  .info-strip.amber{background:var(--amber-lt);border-color:#ecd9a8;color:#7a6420}
+  .info-strip.purple{background:var(--purple-lt);border-color:#d6c7ee;color:#3d1f6b}
+  .toolbar{display:flex;align-items:center;gap:10px;margin:14px 0;flex-wrap:wrap}
+  .btn{font-size:12.5px;font-weight:600;padding:9px 14px;border-radius:9px;display:inline-flex;align-items:center;gap:7px;transition:.12s;border:1px solid transparent}
+  .btn.primary{background:var(--teal);color:#fff}.btn.primary:hover{filter:brightness(1.07)}
+  .btn.ghost{background:#fff;border-color:var(--line);color:var(--ink)}.btn.ghost:hover{background:var(--hover)}
+  .btn.amber{background:var(--amber);color:#fff}.btn.amber:hover{filter:brightness(1.07)}
+  .btn.purple{background:var(--purple);color:#fff}.btn.purple:hover{filter:brightness(1.07)}
+  /* sort bar */
+  .sortbar{display:flex;align-items:center;gap:10px;margin:6px 0 14px;font-size:12.5px;color:var(--sub)}
+  .sortbar .seg{display:flex;gap:3px;background:var(--white);border:1px solid var(--line);border-radius:9px;padding:3px}
+  .sortbar .seg button{padding:6px 12px;border-radius:7px;font-size:12px;font-weight:600;color:var(--sub);transition:.12s}
+  .sortbar .seg button.active{background:var(--teal);color:#fff}
+  .folder-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px;margin-top:6px}
+  .fcard{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px;cursor:pointer;transition:.12s;position:relative}
+  .fcard:hover{box-shadow:var(--shadow);border-color:var(--teal);transform:translateY(-1px)}
+  .fcard .fc-ic{width:42px;height:42px;border-radius:10px;display:grid;place-items:center;color:#fff;margin-bottom:10px}
+  .fcard .fc-name{font-size:14.5px;font-weight:700;color:var(--navy);margin-bottom:2px}
+  .fcard .fc-meta{font-size:12px;color:var(--sub)}
+  .fcard .fc-renewal{font-size:11.5px;color:var(--teal);font-weight:600;margin-top:4px;display:flex;align-items:center;gap:5px}
+  .fcard .fc-new{position:absolute;top:12px;right:12px;background:var(--red);color:#fff;font-size:10.5px;font-weight:800;border-radius:9px;padding:2px 7px}
+  .doc-table{background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-top:6px}
+  .dt-head{display:grid;grid-template-columns:40px 1fr 140px 120px 160px;gap:12px;padding:11px 16px;background:#fbfcfd;border-bottom:1px solid var(--line);font-size:11px;font-weight:700;letter-spacing:.4px;color:#9aa6b2;text-transform:uppercase}
+  .dt-row{display:grid;grid-template-columns:40px 1fr 140px 120px 160px;gap:12px;padding:13px 16px;border-bottom:1px solid var(--line2);align-items:center;transition:.1s}
+  .dt-row:last-child{border-bottom:none}.dt-row:hover{background:var(--hover)}.dt-row.isnew{background:#fffaf9}
+  .file-ic{width:34px;height:34px;border-radius:8px;display:grid;place-items:center;font-size:9.5px;font-weight:800;color:#fff;position:relative}
+  .file-ic.pdf{background:#d6453c}.file-ic.xlsx{background:#1f7a44}.file-ic.docx{background:#2a5699}.file-ic.csv{background:#6a3fb5}.file-ic.req{background:var(--amber)}
+  .newdot{position:absolute;top:-4px;right:-4px;width:11px;height:11px;border-radius:50%;background:var(--red);border:2px solid #fff}
+  .fname{font-size:13.5px;font-weight:600;display:flex;align-items:center;gap:7px}
+  .new-pill{font-size:9px;font-weight:800;background:var(--red-lt);color:var(--red);padding:1px 6px;border-radius:5px;text-transform:uppercase}
+  .fmeta{font-size:11.5px;color:var(--sub)}
+  .cat-badge{font-size:10px;font-weight:700;letter-spacing:.3px;padding:3px 8px;border-radius:6px;text-transform:uppercase;display:inline-block}
+  .cat-shared{background:#eceff3;color:#566}.cat-tpa{background:var(--purple-lt);color:var(--purple)}.cat-stoploss{background:var(--amber-lt);color:var(--amber)}.cat-pbm{background:var(--teal-lt);color:var(--teal)}.cat-network{background:#e3edff;color:#2456c4}
+  .status{font-size:11.5px;font-weight:600;display:inline-flex;align-items:center;gap:5px}
+  .status.pending{color:var(--amber)}.status.received{color:var(--green)}.status.released{color:var(--teal)}
+  .row-actions{display:flex;gap:6px;justify-content:flex-end}
+  .mini{font-size:11px;font-weight:600;padding:6px 10px;border-radius:7px;border:1px solid var(--line);background:#fff;display:inline-flex;align-items:center;gap:5px;transition:.12s;white-space:nowrap}
+  .mini:hover{background:var(--hover)}
+  .mini.push{border-color:var(--teal);color:var(--teal)}.mini.push:hover{background:var(--teal);color:#fff}
+  .mini.pushed{background:var(--teal-lt);color:var(--teal);border-color:var(--teal-lt);cursor:default}
+  .mini.present{border-color:var(--purple);color:var(--purple)}.mini.present:hover{background:var(--purple);color:#fff}
+  .mini.presented{background:var(--purple-lt);color:var(--purple);border-color:var(--purple-lt);cursor:default}
+  .vgroup{font-size:12px;font-weight:700;letter-spacing:.4px;color:var(--sub);text-transform:uppercase;margin:18px 0 8px;display:flex;align-items:center;gap:8px}
+  .vgroup .badge{font-size:10px;background:var(--purple-lt);color:var(--purple);padding:2px 8px;border-radius:6px}
+  .empty{padding:46px 24px;text-align:center;color:#9aa6b2}
+  .empty .big{font-size:15px;font-weight:600;color:#5b6573;margin-bottom:6px}
+  .tree-foot{border-top:1px solid var(--line2);padding:12px;font-size:11px;color:#9aa6b2;line-height:1.6}
+  .tree-foot b{color:var(--navy)}
+  .scrim{position:fixed;inset:0;background:rgba(16,36,68,.34);opacity:0;pointer-events:none;transition:.2s;z-index:50;display:grid;place-items:center}
+  .scrim.show{opacity:1;pointer-events:auto}
+  .modal{background:#fff;border-radius:16px;width:min(460px,92vw);box-shadow:0 20px 60px rgba(16,36,68,.3);transform:translateY(10px);transition:.2s;overflow:hidden}
+  .scrim.show .modal{transform:translateY(0)}
+  .modal-head{padding:18px 20px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px}
+  .modal-head h3{font-size:15px;font-weight:700;color:var(--navy)}
+  .modal-body{padding:18px 20px}
+  .modal-body label{font-size:12px;font-weight:600;color:var(--sub);display:block;margin-bottom:6px}
+  .modal-body input,.modal-body select{width:100%;border:1px solid var(--line);border-radius:9px;padding:10px 12px;font-size:13.5px;font-family:inherit;outline:none;margin-bottom:14px}
+  .modal-body input:focus,.modal-body select:focus{border-color:var(--teal)}
+  .modal-foot{padding:14px 20px;border-top:1px solid var(--line);display:flex;justify-content:flex-end;gap:9px;background:#fbfcfd}
+  .toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%) translateY(20px);background:var(--navy);color:#fff;padding:12px 20px;border-radius:11px;font-size:13px;font-weight:500;box-shadow:0 8px 30px rgba(16,36,68,.3);opacity:0;pointer-events:none;transition:.25s;z-index:60;display:flex;align-items:center;gap:9px}
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+  svg{display:block}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="topbar">
+    <div class="brand"><span class="logo">SF</span> SelfFund <small>FILE SYSTEM</small></div>
+    <div class="spacer"></div>
+    <div class="role-switch" id="roleSwitch">
+      <button data-role="admin"><span class="av" style="background:#11a0b8">A</span> Site Admin</button>
+      <button data-role="broker" class="active"><span class="av" style="background:#0D7A8E">B</span> Broker</button>
+      <button data-role="client"><span class="av" style="background:#6A3FB5">C</span> Client</button>
+      <button data-role="vendor"><span class="av" style="background:#1E8E4A">V</span> Vendor</button>
+    </div>
+  </div>
+  <div class="crumbbar">
+    <div id="crumbs"></div>
+    <div class="who-pill" id="whoPill"></div>
+  </div>
+  <div class="main">
+    <nav class="tree-pane">
+      <div class="tree-search">
+        <div class="ts-box">
+          <span class="ic"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></span>
+          <input id="treeSearch" placeholder="Search company or project…">
+        </div>
+      </div>
+      <div class="tree-label">File Tree</div>
+      <div class="tree-scroll" id="tree"></div>
+      <div class="tree-foot"><b>Structure:</b> Client (Company) → Year → Project → Complete Files · Shared with Vendor · Bids · Bids Presented to Client</div>
+    </nav>
+    <section class="content" id="content"></section>
+  </div>
+</div>
+<div class="scrim" id="scrim"><div class="modal" id="modal"></div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ════════════════════════════════════════════════════════════════
+   SELF FUND FILE SYSTEM  (rebuilt from updated flow chart)
+   Hierarchy:  CLIENT (Company) → YEAR → PROJECT(s) → four folders:
+     1. Client Files — Complete Files   (client creates; broker + admin can add)
+     2. Client Files Shared with Vendor (broker pushes complete files here)
+     3. Bids                            (vendor uploads; broker + admin see all; vendor sees own)
+     4. Bids Presented to Client        (broker selects which bids the client sees)
+   A company can have multiple projects per year (Health, Ancillary, etc.).
+   Projects show company name + renewal date; folders sortable by name or renewal.
+   ════════════════════════════════════════════════════════════════ */
+
+let ROLE="broker";
+let PATH=[];
+let openNodes=new Set();
+let treeQuery="";
+let sortMode="renewal"; // 'name' | 'renewal'
+
+/* file builders */
+function f(id,name,file,kind,cat,from,isNew,sharedWithVendor){return {id,name,file,kind,cat,from,isNew,status:"received",sharedWithVendor:!!sharedWithVendor,folder:"complete"};}
+function req(id,name,cat,due){return {id,name,file:"",kind:"req",cat,from:"Client",isNew:false,status:"pending",due,folder:"complete"};}
+function bid(id,name,file,kind,cat,from,vtype,isNew,presented){return {id,name,file,kind,cat,from,vtype,isNew,status:"received",presented:!!presented,folder:"bids"};}
+
+function project(id,name,company,renewal,coverage,folders){return {id,name,type:"project",company,renewal,coverage,folders};}
+
+const TREE = { id:"root",name:"All Companies",type:"root",children:[
+  { id:"abc",name:"ABC Company",type:"client",children:[
+    { id:"abc-2027",name:"2027",type:"year",children:[
+      project("abc-2027-health","Health Plan 2027","ABC Company","2027-01-01","Health",{
+        complete:[
+          f(1,"Employee Census","ABC_Census_2027.xlsx","xlsx","shared","Client",true,true),
+          f(2,"Claims History (24 mo)","ABC_Claims_24mo.xlsx","xlsx","shared","Client",false,true),
+          f(3,"Current Plan Document / SPD","ABC_SPD_2026.pdf","pdf","shared","Client",false,false),
+          f(4,"Large Claimant Report","ABC_LargeClaimant.pdf","pdf","stoploss","Client",true,true),
+          f(5,"Rx Utilization Summary","ABC_Rx_Util.pdf","pdf","pbm","Client",false,false),
+          f(6,"Broker Market Analysis","ABC_Market_Analysis.docx","docx","shared","Broker",false,false),
+          req(7,"Updated Provider Roster","network","Jun 18"),
+        ],
+        bids:[
+          bid(20,"Stop-Loss Quote","Cigna_StopLoss_Bid.pdf","pdf","stoploss","Cigna","Stop-Loss",true,true),
+          bid(21,"TPA Admin Proposal","Allied_TPA_Bid.pdf","pdf","tpa","Allied Benefit","TPA",true,false),
+          bid(22,"PBM Pricing Sheet","Navitus_PBM_Bid.xlsx","xlsx","pbm","Navitus","PBM",false,false),
+          bid(23,"Network Discount Analysis","6Degrees_Network_Bid.pdf","pdf","network","6 Degrees Health","Network",false,false),
+        ],
+      }),
+      project("abc-2027-ancillary","Ancillary 2027","ABC Company","2027-03-15","Ancillary (Dental/Vision/Life)",{
+        complete:[
+          f(30,"Ancillary Census","ABC_Ancillary_Census.xlsx","xlsx","shared","Client",true,false),
+          f(31,"Current Dental/Vision Plan","ABC_Dental_Vision.pdf","pdf","shared","Client",false,false),
+        ],
+        bids:[ bid(32,"Dental + Vision Quote","Guardian_Ancillary_Bid.pdf","pdf","shared","Guardian","TPA",true,false) ],
+      }),
+    ]},
+    { id:"abc-2026",name:"2026",type:"year",children:[
+      project("abc-2026-health","Health Plan 2026","ABC Company","2026-01-01","Health",{
+        complete:[ f(40,"Employee Census","ABC_Census_2026.xlsx","xlsx","shared","Client",false,true) ],
+        bids:[ bid(41,"TPA Admin Proposal","Meritain_TPA_Bid.pdf","pdf","tpa","Meritain","TPA",false,true) ],
+      }),
+    ]},
+  ]},
+  { id:"northwind",name:"Northwind Mfg",type:"client",children:[
+    { id:"nw-2027",name:"2027",type:"year",children:[
+      project("nw-2027-health","Health Plan Renewal 2027","Northwind Mfg","2027-07-01","Health",{
+        complete:[
+          f(50,"Employee Census","Northwind_Census.xlsx","xlsx","shared","Client",true,true),
+          f(51,"Current SPD","Northwind_SPD_2026.pdf","pdf","shared","Client",false,false),
+          req(52,"Claims History","shared","Jun 25"),
+        ],
+        bids:[ bid(53,"TPA Admin Proposal","Luminare_TPA_Bid.pdf","pdf","tpa","Luminare Health","TPA",true,false) ],
+      }),
+    ]},
+  ]},
+  { id:"acme",name:"Acme Industrial",type:"client",children:[
+    { id:"acme-2027",name:"2027",type:"year",children:[
+      project("acme-2027-health","New TPA Search 2027","Acme Industrial","2027-10-01","Health",{
+        complete:[ f(60,"Employee Census","Acme_Census.xlsx","xlsx","shared","Client",true,true) ],
+        bids:[
+          bid(61,"Network Discount Analysis","Cigna_Network_Bid.pdf","pdf","network","Cigna","Network",true,false),
+          bid(62,"Stop-Loss Quote","Sun_StopLoss_Bid.pdf","pdf","stoploss","Sun Life","Stop-Loss",true,false),
+        ],
+      }),
+    ]},
+  ]},
+]};
+
+const el=id=>document.getElementById(id);
+function toast(m){const t=el("toast");t.innerHTML='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#7fe3a5" stroke-width="2.5"><path d="M20 6 9 17l-5-5"/></svg>'+m;t.classList.add("show");setTimeout(()=>t.classList.remove("show"),2100);}
+function fmtRenewal(iso){const d=new Date(iso+"T00:00:00");return d.toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"});}
+
+function nodeAtPath(path){let node=TREE;for(const id of path){if(!node.children)return node;const nx=node.children.find(c=>c.id===id);if(!nx)return node;node=nx;}return node;}
+function currentProject(){let node=TREE,proj=null;for(const id of PATH){node=(node.children||[]).find(c=>c.id===id)||node;if(node.type==="project")proj=node;}return proj;}
+
+/* new counts (role aware) */
+function projNew(proj,role){
+  if(!proj||!proj.folders)return 0;const F=proj.folders;
+  if(role==="broker"||role==="admin")return F.complete.filter(d=>d.isNew).length + F.bids.filter(d=>d.isNew).length;
+  if(role==="vendor")return F.complete.filter(d=>d.isNew&&d.sharedWithVendor&&(d.cat==="shared"||d.cat==="stoploss")).length;
+  if(role==="client")return F.complete.filter(d=>d.kind==="req"&&d.status==="pending").length + F.bids.filter(d=>d.isNew&&d.presented).length;
+  return 0;
+}
+function clientNew(node,role){let n=0;(node.children||[]).forEach(y=>(y.children||[]).forEach(p=>n+=projNew(p,role)));return n;}
+
+function whoPill(){
+  const map={admin:["Site Admin · Full access","#11a0b8","A"],broker:["Broker Bob · Gatekeeper","#0D7A8E","B"],client:["Dana Reyes · ABC Company","#6A3FB5","C"],vendor:["Cigna · Stop-Loss vendor","#1E8E4A","V"]};
+  const [name,color,av]=map[ROLE];el("whoPill").innerHTML='<span class="av" style="background:'+color+'">'+av+'</span> '+name;
+}
+function renderCrumbs(){
+  const wrap=el("crumbs");wrap.innerHTML="";
+  const parts=[{id:"root",name:ROLE==="vendor"?"My Projects":"All Companies"}];
+  let node=TREE;
+  for(const id of PATH){node=(node.children||[]).find(c=>c.id===id);if(!node)break;parts.push({id,name:node.name});}
+  parts.forEach((pt,i)=>{
+    const last=i===parts.length-1 && !window.__folderCrumb;
+    const c=document.createElement("div");c.className="crumb"+(last?" current":"");
+    c.innerHTML='<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">'+(i===0?'<path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>':'<path d="M4 4h6l2 3h8v12H4z"/>')+'</svg> '+pt.name;
+    if(!last)c.onclick=()=>{PATH=parts.slice(1,i+1).map(p=>p.id);window.__folderCrumb=null;render();};
+    wrap.appendChild(c);
+    if(i<parts.length-1||window.__folderCrumb){const s=document.createElement("span");s.className="crumb-sep";s.textContent="›";wrap.appendChild(s);}
+  });
+  if(window.__folderCrumb){const c=document.createElement("div");c.className="crumb current";c.innerHTML=window.__folderCrumb;wrap.appendChild(c);}
+}
+
+/* ---- TREE ---- */
+function renderTree(){
+  const root=el("tree");root.innerHTML="";
+  TREE.children.forEach(client=>{
+    if(treeQuery){
+      const q=treeQuery.toLowerCase();
+      const match=client.name.toLowerCase().includes(q)||(client.children||[]).some(y=>(y.children||[]).some(p=>p.name.toLowerCase().includes(q)||(p.company||"").toLowerCase().includes(q)));
+      if(!match)return;
+    }
+    root.appendChild(treeNode(client,[client.id]));
+  });
+}
+function treeNode(node,pathArr){
+  const wrap=document.createElement("div");wrap.className="tnode"+(openNodes.has(node.id)?" open":"");
+  const hasKids=(node.children&&node.children.length);
+  const row=document.createElement("div");
+  row.className="trow"+(JSON.stringify(PATH)===JSON.stringify(pathArr)?" active":"");
+  let icon,iconClass,right="",sub="";
+  if(node.type==="client"){icon=icHome();iconClass="ico-client";const n=clientNew(node,ROLE);if(n)right='<span class="tnew">'+n+'</span>';}
+  else if(node.type==="year"){icon=icCal();iconClass="ico-year";}
+  else if(node.type==="project"){icon=icPlan();iconClass="ico-project";const n=projNew(node,ROLE);if(n)right='<span class="tnew">'+n+'</span>';sub=node.coverage;}
+  row.innerHTML='<span class="tchev '+(hasKids?'':'leaf')+'">'+icChev()+'</span><span class="tico '+iconClass+'">'+icon+'</span><span style="flex:1;min-width:0"><div class="tname">'+node.name+'</div>'+(sub?'<div class="tsub">'+sub+' · renews '+fmtRenewal(node.renewal)+'</div>':'')+'</span>'+right;
+  row.onclick=(e)=>{e.stopPropagation();if(hasKids){if(openNodes.has(node.id))openNodes.delete(node.id);else openNodes.add(node.id);}PATH=pathArr.slice();window.__folderCrumb=null;window.__folder=null;render();};
+  wrap.appendChild(row);
+  if(hasKids){const kids=document.createElement("div");kids.className="tchildren";node.children.forEach(ch=>kids.appendChild(treeNode(ch,pathArr.concat(ch.id))));wrap.appendChild(kids);}
+  return wrap;
+}
+
+/* ---- CONTENT ---- */
+function renderContent(){
+  const c=el("content");c.innerHTML="";
+  const node=nodeAtPath(PATH);
+  if(window.__folder){renderFolder(c);return;}
+  if(node.type==="project"){renderProjectHome(c,node);return;}
+  renderBrowse(c,node);
+}
+
+function collectProjects(node){ // all projects beneath a node, for sortable views
+  let out=[];
+  if(node.type==="project")return [node];
+  (node.children||[]).forEach(ch=>out=out.concat(collectProjects(ch)));
+  return out;
+}
+function sortItems(items){
+  const arr=items.slice();
+  if(sortMode==="name")arr.sort((a,b)=>(a.company||a.name).localeCompare(b.company||b.name));
+  else arr.sort((a,b)=>(a.renewal||"9999").localeCompare(b.renewal||"9999"));
+  return arr;
+}
+
+function renderBrowse(c,node){
+  const titleMap={root:[ROLE==="vendor"?"My Projects":"All Companies","Browse by company, year, and project"],client:[node.name,"Plan years"],year:[node.name,"Projects this year (a company can have several — Health, Ancillary, etc.)"]};
+  const [title,sub]=titleMap[node.type]||[node.name,""];
+  const bg=node.type==="client"?"#6A3FB5":node.type==="year"?"#5b6573":"#0F2444";
+  c.insertAdjacentHTML("beforeend",'<div class="folder-hero"><div class="fh-ic" style="background:'+bg+'">'+(node.type==="client"?icHome():node.type==="year"?icCal():icHome())+'</div><div class="fh-text"><h2>'+title+'</h2><div class="sub">'+sub+'</div></div></div>');
+
+  // For year level (showing projects) OR root (showing companies via their projects), offer sort by name/renewal
+  const showsProjects = node.type==="year" || node.type==="root" || node.type==="client";
+  if(showsProjects){
+    c.insertAdjacentHTML("beforeend",'<div class="sortbar">Sort by <div class="seg"><button data-sort="name" class="'+(sortMode==="name"?"active":"")+'">Company name</button><button data-sort="renewal" class="'+(sortMode==="renewal"?"active":"")+'">Renewal date</button></div></div>');
+  }
+
+  const grid=document.createElement("div");grid.className="folder-grid";
+
+  if(node.type==="year"){
+    // sortable list of projects
+    sortItems(node.children).forEach(pj=>grid.appendChild(projectCard(pj)));
+  } else {
+    // client/root: show children (clients or years). For root we still allow sort, but children are clients/years.
+    let kids=node.children||[];
+    (kids).forEach(ch=>{
+      let ic,bg2,meta,nn=0,renewal="";
+      if(ch.type==="client"){ic=icHome();bg2="#6A3FB5";meta=(ch.children||[]).length+" plan year(s)";nn=clientNew(ch,ROLE);
+        // earliest upcoming renewal across this client's projects
+        const ps=collectProjects(ch);if(ps.length){const soon=sortItems(ps)[0];renewal=soon?fmtRenewal(soon.renewal):"";}}
+      else if(ch.type==="year"){ic=icCal();bg2="#5b6573";meta=(ch.children||[]).length+" project(s)";}
+      const card=document.createElement("div");card.className="fcard";
+      card.innerHTML='<div class="fc-ic" style="background:'+bg2+'">'+ic+'</div><div class="fc-name">'+ch.name+'</div><div class="fc-meta">'+meta+'</div>'+(renewal?'<div class="fc-renewal">'+icCalSm()+' Next renewal '+renewal+'</div>':'')+(nn?'<span class="fc-new">'+nn+' new</span>':'');
+      card.onclick=()=>{PATH=PATH.concat(ch.id);openNodes.add(ch.id);window.__folder=null;render();};
+      grid.appendChild(card);
+    });
+  }
+  c.appendChild(grid);
+
+  // wire sort
+  c.querySelectorAll(".seg button").forEach(b=>b.addEventListener("click",()=>{sortMode=b.dataset.sort;render();}));
+}
+
+function projectCard(pj){
+  const nn=projNew(pj,ROLE);
+  const card=document.createElement("div");card.className="fcard";
+  card.innerHTML='<div class="fc-ic" style="background:#0F2444">'+icPlan()+'</div><div class="fc-name">'+pj.company+'</div><div class="fc-meta">'+pj.name+' · '+pj.coverage+'</div><div class="fc-renewal">'+icCalSm()+' Renews '+fmtRenewal(pj.renewal)+'</div>'+(nn?'<span class="fc-new">'+nn+' new</span>':'');
+  card.onclick=()=>{PATH=projPath(pj.id);openNodes.add(pj.id);window.__folder=null;render();};
+  return card;
+}
+function projPath(pid){ // build full path to a project id
+  for(const cl of TREE.children)for(const yr of cl.children)for(const pj of yr.children)if(pj.id===pid)return [cl.id,yr.id,pj.id];
+  return PATH;
+}
+
+function renderProjectHome(c,proj){
+  c.insertAdjacentHTML("beforeend",'<div class="folder-hero"><div class="fh-ic" style="background:#0F2444">'+icPlan()+'</div><div class="fh-text"><h2>'+proj.company+'<span class="layer-tag lt-shared">'+proj.coverage+'</span></h2><div class="sub">'+proj.name+'  ·  Renews '+fmtRenewal(proj.renewal)+'</div></div></div>');
+
+  let folders=[];
+  if(ROLE==="broker"||ROLE==="admin"){
+    folders=[
+      {key:"complete",name:"Client Files — Complete",bg:"#0F2444",ic:icFolder(),desc:"All client documents (master). Client creates; you and Site Admin can add. Push files to share with vendors."},
+      {key:"shared",name:"Client Files Shared with Vendor",bg:"#0D7A8E",ic:icShare(),desc:"The curated subset you pushed for vendors to view and bid on."},
+      {key:"bids",name:"Bids",bg:"#B8860B",ic:icBids(),desc:"Bids vendors uploaded, by vendor type. You decide which to present to the client."},
+      {key:"presented",name:"Bids Presented to Client",bg:"#6A3FB5",ic:icPresent(),desc:"The bids you selected for the client to see."},
+    ];
+  } else if(ROLE==="client"){
+    folders=[
+      {key:"complete",name:"Client Files — Complete",bg:"#0F2444",ic:icFolder(),desc:"Your documents (master), shared with your broker and Site Admin. Upload requested files here."},
+      {key:"presented",name:"Bids Presented to You",bg:"#6A3FB5",ic:icPresent(),desc:"The bids your broker selected and presented to you."},
+    ];
+  } else { // vendor
+    folders=[
+      {key:"shared",name:"Client Files Shared with You",bg:"#0D7A8E",ic:icShare(),desc:"The client documents released to you to prepare your bid."},
+      {key:"bids",name:"Bids — Upload",bg:"#B8860B",ic:icBids(),desc:"Upload your bid here. Only you, the broker, and Site Admin see it."},
+    ];
+  }
+
+  const grid=document.createElement("div");grid.className="folder-grid";
+  folders.forEach(fl=>{
+    const nn=folderNew(proj,fl.key);
+    const card=document.createElement("div");card.className="fcard";
+    card.innerHTML='<div class="fc-ic" style="background:'+fl.bg+'">'+fl.ic+'</div><div class="fc-name">'+fl.name+'</div><div class="fc-meta">'+fl.desc+'</div>'+(nn?'<span class="fc-new">'+nn+' new</span>':'');
+    card.onclick=()=>{window.__folder=fl.key;render();};
+    grid.appendChild(card);
+  });
+  c.appendChild(grid);
+}
+
+function folderNew(proj,key){
+  const F=proj.folders;
+  if(key==="complete")return F.complete.filter(d=>d.isNew).length;
+  if(key==="shared")return F.complete.filter(d=>d.isNew&&d.sharedWithVendor&&(ROLE==="vendor"?(d.cat==="shared"||d.cat==="stoploss"):true)).length;
+  if(key==="bids")return ROLE==="vendor"?F.bids.filter(d=>d.isNew&&d.from==="Cigna").length:F.bids.filter(d=>d.isNew).length;
+  if(key==="presented")return F.bids.filter(d=>d.isNew&&d.presented).length;
+  return 0;
+}
+
+function renderFolder(c){
+  const proj=currentProject();if(!proj){window.__folder=null;return renderContent();}
+  const F=proj.folders;const key=window.__folder;
+  window.__folderCrumb='<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h6l2 3h8v12H4z"/></svg> '+folderTitle(key);
+  const meta={
+    complete:["Client Files — Complete","#0F2444","complete","All client documents (master)."],
+    shared:["Client Files Shared with Vendor","#0D7A8E","shared","The curated subset vendors can view and bid on."],
+    bids:["Bids","#B8860B","bid","Vendor bid uploads."],
+    presented:["Bids Presented to Client","#6A3FB5","presented","Bids the broker selected for the client."]
+  }[key];
+  c.insertAdjacentHTML("beforeend",'<div class="folder-hero"><div class="fh-ic" style="background:'+meta[1]+'">'+folderIcon(key)+'</div><div class="fh-text"><h2>'+meta[0]+'<span class="layer-tag lt-'+meta[2]+'">'+meta[2]+'</span></h2><div class="sub">'+proj.company+' — '+proj.name+'  ·  '+meta[3]+'</div></div></div>');
+  c.insertAdjacentHTML("beforeend",'<div class="toolbar"><button class="btn ghost" onclick="exitFolder()">'+icBack()+' Back to project</button></div>');
+
+  /* ---- COMPLETE FILES ---- */
+  if(key==="complete"){
+    if(ROLE==="broker"||ROLE==="admin"){
+      c.insertAdjacentHTML("beforeend",'<div class="info-strip">'+icInfo()+' <span>Master folder. The client creates these; you and Site Admin can also add. Push a file to copy it into Shared with Vendor.</span></div>');
+      toolbar(c,[{label:"Add a file",cls:"primary",act:()=>openUpload("brokerAdd")},{label:"Request a document from client",cls:"amber",act:()=>openRequest("client")}]);
+      docTable(c,F.complete,{showPush:true});
+      F.complete.forEach(d=>{if(d.kind!=="req")d.isNew=false;});
+    } else { // client
+      c.insertAdjacentHTML("beforeend",'<div class="info-strip vendor">'+icInfo()+' <span>Your master folder, shared with your broker and Site Admin. Upload anything your broker requests.</span></div>');
+      toolbar(c,[{label:"Upload a document",cls:"primary",act:()=>openUpload("client")}]);
+      docTable(c,F.complete,{clientView:true});
+    }
+  }
+  /* ---- SHARED WITH VENDOR ---- */
+  else if(key==="shared"){
+    if(ROLE==="broker"||ROLE==="admin"){
+      c.insertAdjacentHTML("beforeend",'<div class="info-strip">'+icInfo()+' <span>These are the files you pushed for vendors. Every invited vendor sees this same set (filtered to their category + Shared). Pull any item back.</span></div>');
+      const shared=F.complete.filter(d=>d.sharedWithVendor);
+      shared.length?docTable(c,shared,{showPull:true}):c.appendChild(empty("Nothing shared yet","Go to Complete Files and push documents here."));
+    } else { // vendor
+      c.insertAdjacentHTML("beforeend",'<div class="info-strip vendor">'+icInfo()+' <span>The client files released to you. Review them to prepare your bid. You cannot see the client’s full folder or other vendors.</span></div>');
+      docTable(c,F.complete.filter(d=>d.sharedWithVendor&&(d.cat==="shared"||d.cat==="stoploss")),{vendorView:true});
+      F.complete.forEach(d=>{if(d.sharedWithVendor)d.isNew=false;});
+    }
+  }
+  /* ---- BIDS ---- */
+  else if(key==="bids"){
+    if(ROLE==="broker"||ROLE==="admin"){
+      c.insertAdjacentHTML("beforeend",'<div class="info-strip amber">'+icInfo()+' <span>All vendor bids, by vendor type. You decide which to present — click "Present to client" to place a bid into the client’s view.</span></div>');
+      bidsByType(c,F.bids,{present:true});
+      F.bids.forEach(d=>d.isNew=false);
+    } else { // vendor
+      c.insertAdjacentHTML("beforeend",'<div class="info-strip vendor">'+icInfo()+' <span>Upload your bid here. Only you, the broker, and Site Admin can see it — never other vendors or the client (unless the broker presents it).</span></div>');
+      toolbar(c,[{label:"Upload a bid",cls:"primary",act:()=>openUpload("vendor")}]);
+      docTable(c,F.bids.filter(d=>d.from==="Cigna"),{vendorView:true});
+    }
+  }
+  /* ---- PRESENTED ---- */
+  else if(key==="presented"){
+    const presented=F.bids.filter(d=>d.presented);
+    if(ROLE==="broker"||ROLE==="admin"){
+      c.insertAdjacentHTML("beforeend",'<div class="info-strip purple">'+icInfo()+' <span>The bids you placed in the client’s view. The client sees only these — not the full bid pool. Manage from the Bids folder.</span></div>');
+    } else {
+      c.insertAdjacentHTML("beforeend",'<div class="info-strip">'+icInfo()+' <span>The bids your broker selected and presented to you.</span></div>');
+    }
+    presented.length?docTable(c,presented,{showFrom:true}):c.appendChild(empty("Nothing presented yet",ROLE==="client"?"Your broker has not presented bids yet.":"Go to the Bids folder and present bids to the client."));
+  }
+}
+
+function bidsByType(c,bids,opts={}){
+  if(!bids.length){c.appendChild(empty("No bids yet","Vendor bids will appear here once vendors upload."));return;}
+  ["TPA","Stop-Loss","PBM","Network"].forEach(t=>{const g=bids.filter(b=>b.vtype===t);if(!g.length)return;
+    c.insertAdjacentHTML("beforeend",'<div class="vgroup">'+t+' <span class="badge">'+g.length+'</span></div>');
+    docTable(c,g,Object.assign({showFrom:true},opts));});
+}
+
+function docTable(c,list,opts={}){
+  if(!list.length){c.appendChild(empty("Empty","Nothing here yet."));return;}
+  const t=document.createElement("div");t.className="doc-table";
+  t.innerHTML='<div class="dt-head"><div></div><div>File</div><div>Category</div><div>'+(opts.showFrom?'Vendor':'Status')+'</div><div></div></div>';
+  list.forEach(x=>{
+    const isReq=x.kind==="req";let statusCell;
+    if(opts.showFrom)statusCell='<div class="fmeta" style="font-weight:600;color:#3a4452">'+x.from+'</div>';
+    else{const st=x.status==="pending"?["pending","Pending"]:x.sharedWithVendor&&opts.showPull?["released","Shared"]:["received","Received"];statusCell='<div><span class="status '+st[0]+'">'+st[1]+'</span></div>';}
+    let actions="";
+    if(opts.showPush&&!isReq)actions=x.sharedWithVendor?'<span class="mini pushed">✓ Shared</span>':'<button class="mini push" onclick="pushDoc('+x.id+')">'+icShareSm()+' Push to vendor</button>';
+    if(opts.showPull)actions='<button class="mini" onclick="pullDoc('+x.id+')">Pull back</button>';
+    if(isReq&&opts.clientView)actions='<button class="mini push" onclick="clientUpload('+x.id+')">'+icUp()+' Upload</button>';
+    if(opts.present&&!isReq)actions=x.presented?'<span class="mini presented">✓ Presented</span>':'<button class="mini present" onclick="presentBid('+x.id+')">'+icPresentSm()+' Present to client</button>';
+    if(!isReq&&!opts.showPush&&!opts.showPull&&!opts.present&&(opts.vendorView||opts.showFrom||opts.clientView===undefined))actions=actions||'<button class="mini">'+icDown()+' Download</button>';
+    if(opts.clientView&&!isReq)actions='<button class="mini">'+icDown()+' Download</button>';
+    const newDot=x.isNew?'<span class="newdot"></span>':"";const newPill=x.isNew?'<span class="new-pill">New</span>':"";
+    t.insertAdjacentHTML("beforeend",'<div class="dt-row '+(x.isNew?'isnew':'')+'"><div class="file-ic '+(isReq?'req':x.kind)+'">'+(isReq?'REQ':x.kind.toUpperCase())+newDot+'</div><div><div class="fname">'+x.name+' '+newPill+'</div><div class="fmeta">'+(isReq?('Requested · due '+(x.due||'—')):x.file+(x.from==="Broker"?' · added by broker':''))+'</div></div><div><span class="cat-badge cat-'+x.cat+'">'+catName(x.cat)+'</span></div>'+statusCell+'<div class="row-actions">'+actions+'</div></div>');
+  });
+  c.appendChild(t);
+}
+function catName(c){return {shared:"Shared",tpa:"TPA",stoploss:"Stop-Loss",pbm:"PBM",network:"Network"}[c]||c;}
+function toolbar(c,btns){const bar=document.createElement("div");bar.className="toolbar";btns.forEach(b=>{const x=document.createElement("button");x.className="btn "+b.cls;x.innerHTML=(b.cls==="amber"?icReq():b.cls==="primary"?icUp():"")+" "+b.label;x.onclick=b.act;bar.appendChild(x);});c.appendChild(bar);}
+function empty(big,small){const d=document.createElement("div");d.className="empty";d.innerHTML='<div class="big">'+big+'</div>'+small;return d;}
+function folderTitle(k){return {complete:"Client Files — Complete",shared:"Client Files Shared with Vendor",bids:"Bids",presented:"Bids Presented to Client"}[k];}
+function folderIcon(k){return {complete:icFolder(),shared:icShare(),bids:icBids(),presented:icPresent()}[k];}
+
+function exitFolder(){window.__folder=null;window.__folderCrumb=null;render();}
+function pushDoc(id){const p=currentProject();const x=p.folders.complete.find(d=>d.id===id);x.sharedWithVendor=true;x.isNew=true;toast('"'+x.name+'" shared with vendors');render();}
+function pullDoc(id){const p=currentProject();const x=p.folders.complete.find(d=>d.id===id);x.sharedWithVendor=false;toast('"'+x.name+'" pulled back');render();}
+function clientUpload(id){const p=currentProject();const x=p.folders.complete.find(d=>d.id===id);x.kind="pdf";x.file=x.name.replace(/ /g,"_")+".pdf";x.status="received";x.isNew=true;toast('"'+x.name+'" uploaded');render();}
+function presentBid(id){const p=currentProject();const x=p.folders.bids.find(d=>d.id===id);x.presented=true;x.isNew=true;toast('"'+x.name+'" presented to client');render();}
+
+function openRequest(target){
+  el("modal").innerHTML='<div class="modal-head">'+icReq()+'<h3>Request a document from client</h3></div><div class="modal-body"><label>Document name</label><input id="mDoc" placeholder="e.g., Updated provider roster"><label>Category</label><select id="mCat"><option value="shared">Shared</option><option value="tpa">TPA</option><option value="stoploss">Stop-Loss</option><option value="pbm">PBM</option><option value="network">Network</option></select><label>Due date (optional)</label><input id="mDue" placeholder="e.g., Jun 22"></div><div class="modal-foot"><button class="btn ghost" onclick="closeModal()">Cancel</button><button class="btn amber" onclick="submitRequest()">'+icReq()+' Send request</button></div>';
+  showModal();
+}
+function submitRequest(){const p=currentProject();const name=el("mDoc").value||"Untitled document";const cat=el("mCat").value;const due=el("mDue").value||"—";p.folders.complete.push(req(Date.now(),name,cat,due));toast("Request sent to client");closeModal();render();}
+function openUpload(who){
+  const isV=who==="vendor";const isBrokerAdd=who==="brokerAdd";
+  const title=isV?"Upload a bid":isBrokerAdd?"Add a file to Complete Files":"Upload a document";
+  el("modal").innerHTML='<div class="modal-head">'+icUp()+'<h3>'+title+'</h3></div><div class="modal-body"><label>File name</label><input id="mFile" value="'+(isV?'Cigna_StopLoss_Bid_v2.pdf':isBrokerAdd?'Broker_Analysis.docx':'New_Document.pdf')+'"><label>Category</label><select id="mCat2"><option value="shared">Shared</option><option value="tpa">TPA</option><option value="stoploss" '+(isV?'selected':'')+'>Stop-Loss</option><option value="pbm">PBM</option><option value="network">Network</option></select></div><div class="modal-foot"><button class="btn ghost" onclick="closeModal()">Cancel</button><button class="btn primary" onclick="submitUpload(\''+who+'\')">'+icUp()+' Upload</button></div>';
+  showModal();
+}
+function submitUpload(who){const p=currentProject();const file=el("mFile").value;const cat=el("mCat2").value;
+  if(who==="vendor")p.folders.bids.push(bid(Date.now(),file.replace(/_/g," ").replace(/\.\w+$/,""),file,file.split('.').pop(),cat,"Cigna","Stop-Loss",true,false));
+  else if(who==="brokerAdd")p.folders.complete.push(f(Date.now(),file.replace(/_/g," ").replace(/\.\w+$/,""),file,file.split('.').pop(),cat,"Broker",true,false));
+  else p.folders.complete.push(f(Date.now(),file.replace(/_/g," ").replace(/\.\w+$/,""),file,file.split('.').pop(),cat,"Client",true,false));
+  toast(who==="vendor"?"Bid uploaded":"File added");closeModal();render();
+}
+function showModal(){el("scrim").classList.add("show");}
+function closeModal(){el("scrim").classList.remove("show");}
+el("scrim").addEventListener("click",e=>{if(e.target===el("scrim"))closeModal();});
+
+/* icons */
+function icChev(){return '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m9 6 6 6-6 6"/></svg>';}
+function icHome(){return '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';}
+function icCal(){return '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>';}
+function icCalSm(){return '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>';}
+function icPlan(){return '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M9 9h6M9 13h6M9 17h4"/></svg>';}
+function icFolder(){return '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h6l2 3h8v12H4z"/></svg>';}
+function icShare(){return '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg>';}
+function icShareSm(){return '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg>';}
+function icBids(){return '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M5 8l7-6 7 6M5 8v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8"/></svg>';}
+function icPresent(){return '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 3h20v14H2z"/><path d="M8 21h8M12 17v4"/></svg>';}
+function icPresentSm(){return '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 3h20v14H2z"/><path d="M8 21h8M12 17v4"/></svg>';}
+function icReq(){return '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>';}
+function icUp(){return '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5-5 5 5M12 5v12"/></svg>';}
+function icDown(){return '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5M12 15V3"/></svg>';}
+function icBack(){return '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m15 18-6-6 6-6"/></svg>';}
+function icInfo(){return '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v4h1"/></svg>';}
+
+el("roleSwitch").querySelectorAll("button").forEach(btn=>btn.addEventListener("click",()=>{el("roleSwitch").querySelectorAll("button").forEach(x=>x.classList.remove("active"));btn.classList.add("active");ROLE=btn.dataset.role;window.__folder=null;window.__folderCrumb=null;render();}));
+el("treeSearch").addEventListener("input",e=>{treeQuery=e.target.value;renderTree();});
+function render(){whoPill();renderCrumbs();renderTree();renderContent();}
+openNodes.add("abc");openNodes.add("abc-2027");
+render();
+</script>
+</body>
+</html>
